@@ -31,7 +31,7 @@ runs in float32 and its weights go to the value product as unsigned bytes.
 |---|---|---|
 | arm64 with i8mm | SMMLA 8×8 | int8 × int8 |
 | amd64 with AVX-512 VNNI | VPDPBUSD 8×16 | u8 (offset 128) × int8 |
-| amd64 with AVX2 | VPMADDUBSW/VPMADDWD 8×8 | 7-bit (activations and values) × int8 |
+| amd64 with AVX2 | VPMADDUBSW/VPMADDWD 8×8 | u8 (offset 128) × 7-bit (weights, keys and values) |
 
 LayerNorm, the row quantizers, the softmax and GeGLU have NEON and AVX2
 versions. A CPU without a tile (arm64 without i8mm, amd64 without AVX2)

@@ -233,10 +233,15 @@ func (m *Model) prepare(opts Options) error {
 	for il := range m.Layers {
 		l := &m.Layers[il]
 		for _, lin := range []*Linear{&l.QKV, &l.Out, &l.Up, &l.Down} {
-			quantizeLinear(lin)
+			packed := opts.Quant == QuantInt8Row && k.tile != nil && lin.In%8 == 0 && lin.Out%k.tile.cols == 0
+			levels := float32(127)
+			if packed {
+				levels = k.tile.weightLevels
+			}
+			quantizeLinear(lin, levels)
 			lin.W = nil
 			lin.ActF32 = opts.Quant == QuantInt8RowWeights
-			if opts.Quant == QuantInt8Row && k.tile != nil && lin.In%8 == 0 && lin.Out%k.tile.cols == 0 {
+			if packed {
 				lin.Packed = make([]byte, lin.Out*lin.In)
 				lin.Corr = make([]int32, lin.Out)
 				k.tile.packB(lin.W8, lin.Out, lin.In, k.tile.actOffset, lin.Packed, lin.Corr)

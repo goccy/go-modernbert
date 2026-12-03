@@ -36,7 +36,7 @@ func selectKernels(k Kernel) (*kernels, error) {
 	ks.vecGeglu, ks.gegluAlign = gegluErfNeon, 4
 	ks.tile = &tileSet{
 		cols: 8, align: 8,
-		actOffset: 0, actLevels: 127, valueLevels: 127, probLevels: 255,
+		actOffset: 0, actLevels: 127, weightLevels: 127, valueLevels: 127, probLevels: 255,
 		gemm:       smmlaGemm,
 		gemmProbs:  smmlaGemmProbs,
 		packB:      smmlaPackB,

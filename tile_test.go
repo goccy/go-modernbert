@@ -31,7 +31,7 @@ func TestTileGemm(t *testing.T) {
 			}
 			// Weights: quantized per row like a Linear, packed once.
 			l := Linear{Out: cols, In: tc.k, W: w}
-			quantizeLinear(&l)
+			quantizeLinear(&l, kt.weightLevels)
 			packed := make([]byte, cols*tc.k)
 			corr := make([]int32, cols)
 			kt.packB(l.W8, cols, tc.k, kt.actOffset, packed, corr)
@@ -65,6 +65,93 @@ func TestTileGemm(t *testing.T) {
 			}
 			kt.gemmProbs(&probs[0], &spaced[0], tc.k, tc.ncb, gap, &ps[0], &ws2[0], &corr2[0], &out[0], stride)
 			assertClose(t, "probs", p, w, rows, cols, tc.k, out, stride, 3e-2)
+		})
+	}
+}
+
+// TestTileGemmExtremes runs the tile GEMM with every operand at its
+// largest magnitude, where a pair of products comes closest to the int16
+// sum of VPMADDUBSW: activations at ±actLevels against weights at
+// ±weightLevels, and softmax weights at probLevels against values at
+// ±valueLevels. Each row of x and w is all +1 or all -1, so the exact
+// result is ±k.
+func TestTileGemmExtremes(t *testing.T) {
+	kt := testKernels(t).tile
+	if kt == nil {
+		t.Skip("no int8 tile")
+	}
+	const k, ncb = 512, 2
+	rows, cols := tileRows, kt.cols*ncb
+	sign := func(i int) float32 { return float32(1 - 2*(i%2)) }
+	x := make([]float32, rows*k)
+	for r := 0; r < rows; r++ {
+		for c := 0; c < k; c++ {
+			x[r*k+c] = sign(r)
+		}
+	}
+	w := make([]float32, cols*k)
+	for n := 0; n < cols; n++ {
+		for c := 0; c < k; c++ {
+			w[n*k+c] = sign(n / 2)
+		}
+	}
+	for _, tc := range []struct {
+		name string
+		// xSign is the sign row r of the left operand carries.
+		xSign func(r int) float32
+		run   func(out []float32)
+	}{
+		{
+			name:  "activations x weights",
+			xSign: sign,
+			run: func(out []float32) {
+				l := Linear{Out: cols, In: k, W: w}
+				quantizeLinear(&l, kt.weightLevels)
+				packed := make([]byte, cols*k)
+				corr := make([]int32, cols)
+				kt.packB(l.W8, cols, k, kt.actOffset, packed, corr)
+				a := make([]byte, rows*k)
+				xs := make([]float32, rows)
+				kt.quantA(&x[0], k, k, &a[0], &xs[0])
+				kt.gemm(&a[0], &packed[0], k, ncb, kt.cols*k, &xs[0], &l.Scale[0], &corr[0], &out[0], cols)
+			},
+		},
+		{
+			name:  "probabilities x values",
+			xSign: func(int) float32 { return 1 },
+			run: func(out []float32) {
+				packed := make([]byte, cols*k)
+				corr := make([]int32, cols)
+				vs := make([]float32, cols)
+				kt.quantB(w, cols, k, k, 0, kt.valueLevels, packed, corr, vs, make([]int8, cols*k))
+				p := make([]float32, rows*k)
+				for i := range p {
+					p[i] = 1
+				}
+				probs := make([]byte, rows*k)
+				kt.quantProbs(&p[0], k, k, &probs[0])
+				ps := make([]float32, rows)
+				for r := range ps {
+					ps[r] = 1 / kt.probLevels
+				}
+				kt.gemmProbs(&probs[0], &packed[0], k, ncb, kt.cols*k, &ps[0], &vs[0], &corr[0], &out[0], cols)
+			},
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			out := make([]float32, rows*cols)
+			tc.run(out)
+			// The int32 sum is exact; the float32 epilogue rounds the two
+			// scales and two products.
+			const tol = 4.0 / (1 << 24)
+			for r := 0; r < rows; r++ {
+				for n := 0; n < cols; n++ {
+					want := float64(k) * float64(tc.xSign(r)*sign(n/2))
+					if got := float64(out[r*cols+n]); math.Abs(got-want) > tol*k {
+						t.Fatalf("out[%d][%d] = %v, want %v", r, n, got, want)
+					}
+				}
+			}
 		})
 	}
 }

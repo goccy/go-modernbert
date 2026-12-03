@@ -38,11 +38,12 @@ func quantizeRowsInt8(x []float32, rows, in int, q []int8, scales []float32, lev
 	}
 }
 
-// quantizeLinear derives the int8 form of l from its float32 weights.
-func quantizeLinear(l *Linear) {
+// quantizeLinear derives the int8 form of l (±levels) from its float32
+// weights.
+func quantizeLinear(l *Linear, levels float32) {
 	l.W8 = make([]int8, l.Out*l.In)
 	l.Scale = make([]float32, l.Out)
-	quantizeRowsInt8(l.W, l.Out, l.In, l.W8, l.Scale, 127)
+	quantizeRowsInt8(l.W, l.Out, l.In, l.W8, l.Scale, levels)
 	l.RowSum = make([]int32, l.Out)
 	for n := 0; n < l.Out; n++ {
 		var s int32

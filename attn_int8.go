@@ -47,7 +47,7 @@ func (m *Model) attentionInt8(q, k, v []float32, T, il int, out []float32, ws *w
 			for r := t0; r < t0+tileCols; r++ {
 				ws.qs[hh*Tp+r] *= scale
 			}
-			kt.quantB(k[t0*D+off:], tileCols, hd, D, kt.actOffset, 127, ws.kp[hh*Tp*hd+t0*hd:], ws.kcorr[hh*Tp+t0:], ws.ks[hh*Tp+t0:], ws.attn[w].tmp)
+			kt.quantB(k[t0*D+off:], tileCols, hd, D, kt.actOffset, kt.weightLevels, ws.kp[hh*Tp*hd+t0*hd:], ws.kcorr[hh*Tp+t0:], ws.ks[hh*Tp+t0:], ws.attn[w].tmp)
 		}
 	})
 	// V: transposed per head so a block holds tileCols dimensions over all

@@ -12,10 +12,11 @@ import (
 // and are broadcast four at a time; the weights are packed per block of
 // cols rows as [k/4 steps][cols rows][4 values], one vector per step.
 // VPDPBUSD (AVX-512 VNNI) takes full 8-bit operands. The AVX2 pair
-// VPMADDUBSW/VPMADDWD sums two u8·s8 products into int16, so there one
-// side of each product gives up a bit: the activations are 7-bit (±63,
-// offset 64) against 8-bit weights and keys, and the values are 7-bit
-// (±63) against 8-bit softmax weights. The row kernels need AVX2.
+// VPMADDUBSW/VPMADDWD sums two u8·s8 products into int16 with signed
+// saturation, so there the signed side gives up a bit: the unsigned side
+// is up to 255 (activations ±127 plus 128, softmax weights 0..255), and
+// with the weights, keys and values at ±63 a pair sums to at most
+// 2·255·63 = 32130 ≤ 32767. The row kernels need AVX2.
 
 // selectKernels returns the kernels for k on this CPU. A kernel named
 // explicitly is used whether or not the CPU advertises it.
@@ -44,9 +45,9 @@ func selectKernels(k Kernel) (*kernels, error) {
 	ks.vecGeglu, ks.gegluAlign = gegluErfAVX2, 8
 	t := &tileSet{packB: nil}
 	if k == KernelVNNI {
-		*t = tileSet{cols: 16, align: 16, actOffset: 128, actLevels: 127, valueLevels: 127, probLevels: 255, gemm: gemmTileVNNI}
+		*t = tileSet{cols: 16, align: 16, actOffset: 128, actLevels: 127, weightLevels: 127, valueLevels: 127, probLevels: 255, gemm: gemmTileVNNI}
 	} else {
-		*t = tileSet{cols: 8, align: 8, actOffset: 64, actLevels: 63, valueLevels: 63, probLevels: 255, gemm: gemmTileAVX2}
+		*t = tileSet{cols: 8, align: 8, actOffset: 128, actLevels: 127, weightLevels: 63, valueLevels: 63, probLevels: 255, gemm: gemmTileAVX2}
 	}
 	t.gemmProbs = t.gemm
 	t.packB = func(q []int8, rows, k, offset int, out []byte, corr []int32) {

@@ -80,10 +80,12 @@ type tileSet struct {
 	cols  int // weight rows per block
 	align int // the row count sequences are padded to
 	// Activations are quantized to ±actLevels and stored plus actOffset;
-	// attention values to ±valueLevels; softmax weights to [0, probLevels].
-	actOffset              int
-	actLevels, valueLevels float32
-	probLevels             float32
+	// the weights of the packed linear layers and attention keys to
+	// ±weightLevels; attention values to ±valueLevels; softmax weights to
+	// [0, probLevels].
+	actOffset                            int
+	actLevels, weightLevels, valueLevels float32
+	probLevels                           float32
 	// gemm multiplies one block of eight activation rows (a) by ncb blocks
 	// of weight rows (b, bStride bytes apart), k a positive multiple of 8,
 	// into out (outStride floats per row). gemmProbs is the same for
